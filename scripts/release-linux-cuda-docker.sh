@@ -17,7 +17,13 @@ if [ "${1:-}" = "--inside" ]; then
   backend="$2"
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q >/dev/null
-  apt-get install -y -q --no-install-recommends git ninja-build python3-pip ca-certificates build-essential patchelf >/dev/null
+  apt-get install -y -q --no-install-recommends git ninja-build python3-pip ca-certificates build-essential patchelf ccache >/dev/null
+  if command -v ccache >/dev/null 2>&1; then
+    export CCACHE_DIR=/cache/ccache CCACHE_MAXSIZE=20G
+    export CMAKE_C_COMPILER_LAUNCHER="${CMAKE_C_COMPILER_LAUNCHER-ccache}"
+    export CMAKE_CXX_COMPILER_LAUNCHER="${CMAKE_CXX_COMPILER_LAUNCHER-ccache}"
+    export CMAKE_CUDA_COMPILER_LAUNCHER="${CMAKE_CUDA_COMPILER_LAUNCHER-ccache}"
+  fi
   pip3 install -q "cmake>=3.28" >/dev/null
   cuda=(-DGGML_CUDA=ON -DGGML_CUDA_FORCE_MMQ=ON -DGGML_CUDA_NCCL=OFF)
   case "$backend" in
@@ -76,4 +82,6 @@ cp "$repo/scripts/release-linux-cuda-docker.sh" "$out/.release-linux-cuda-docker
 image=ubuntu:22.04
 [ "$backend" = "cuda" ] && image=nvidia/cuda:13.3.1-devel-ubuntu22.04
 [ "$backend" = "cuda12" ] && image=nvidia/cuda:12.9.1-devel-ubuntu22.04
-docker run --rm --cpus "$(( $(nproc) * 2 / 3 ))" -v "$repo:/src:ro" -v "$(cd "$out" && pwd):/out" -v "$cache/$backend:/cache" "$image" bash /out/.release-linux-cuda-docker.sh --inside "$backend"
+docker run --rm --cpus "$(( $(nproc) * 2 / 3 ))" \
+  -e CMAKE_C_COMPILER_LAUNCHER -e CMAKE_CXX_COMPILER_LAUNCHER -e CMAKE_CUDA_COMPILER_LAUNCHER \
+  -v "$repo:/src:ro" -v "$(cd "$out" && pwd):/out" -v "$cache/$backend:/cache" "$image" bash /out/.release-linux-cuda-docker.sh --inside "$backend"
